@@ -1,0 +1,133 @@
+Magnetic compasses are cheap and easy to read. However, I don't trust them on robots. It seems like there are too many external fields to corrupt the measurement. I have had good luck with a rotation rate sensor ("gyroscope") to make a gyrocompass.
+
+== 2D Theory ==
+If the robot were guaranteed to travel only in two dimensions, then we would only need a single axis gyroscope. The sensitive axis would be vertical, and as the robot steers, it would rotate around that axis. In this case, the compass would be simple. It would be a straightforward application of numerical integration. The compass would report a signal proportional to the rate of change of yaw. We would measure this rate frequently, and also accurately measure the time between measurements. The rate of change would be multiplied by the time between measurements to get the amount of change in that time increment, which would then just be added to the current heading. The sensor needs calibration, since it doesn't report a floating-point number which is equal to rotation in radians/second, but an integer DN value which is linearly related to the rotation rate.
+
+*''d''&beta;/''dt''=''g''<sub>&beta;</sub>''m''<sub>&beta;</sub>+''b''<sub>&beta;</sub>
+
+where:
+*&beta; is the robot heading
+*''t'' is time
+*''g''<sub>&beta;</sub> is the yaw rate measurement in DN
+*''m''<sub>&beta;</sub> is the sensitivity. Since we multiply DN by this number to get radians/second, the units of ''m''<sub>&beta;</sub> are (radians/second)/DN.
+*''b''<sub>&beta;</sub> is the offset in radians/second. When the sensor is sitting perfectly still, it may not report zero DN. The sensor may report a two's complement signed number, with rotation one way as positive and rotation the other way as negative, In this case the design zero-rate value is intended to be zero, but sensor errors make it nonzero. Or, the sensor may report an unsigned number, in which case zero DN is the full-scale rotation rate one direction, while all ones is the full-scale rotation rate the other direction, and the design zero-rotation measurement is specifically nonzero.
+
+To make use of this derivative, we multiply the heading rate by the time over which the heading changed, and add it to our original heading. It is a straightforward numerical integration.
+
+=== Calibration ===
+==== Zero-rate offset: Average-G ====
+Measuring the zero-rate offset ''b''<sub>&beta;</sub> is pretty simple, since it is easy to get the robot in that condition: Just stop the robot. When the robot is sitting at the start line before we tell it to go, it is in perfect condition to measure this offset.
+
+The old Apollo guidance system did something like this before every major maneuver, particularly in program P63 which actually landed on the moon. Ten seconds before it fired up the engines, it made sure that everything was quiet, particularly the steering jets. The astronauts stood as still as they could. It rapidly sampled the output from the accelerometers for five seconds, then averaged the values to get the zero-g offset. This was called "average-g". In the Apollo case, the "g" stood for g-force. In our case, we will make the "g" stand for gyro.
+
+What I did last year is have a button on the robot which told it to go. From the time that the robot brain was reset to the time that it was given the go command, it continuously sampled all the gyroscopes. It had a buffer large enough to hold 15 seconds worth of measurements. Since the button-push itself moved the robot and disrupted the average-g, it used only the first 10 seconds of the buffer to calculate the zero-rate average. What this means is that the robot must be set on the line and left perfectly still for at least 15 seconds before the go button is pushed.
+
+Once the buffer is accumulated, it's a simple sum and divide to get the average.
+
+==== Scale factor: Record Player ====
+It is much harder to put a constant rotation rate on a gyroscope. One way to do so is with a spin table, such as an old record player. I happen to have one, but I haven't tried it for this purpose, so this is all theoretical.
+
+To use a turntable, you need to be able to put the robot brain and gyro on the turntable, and put a battery on there too such that no power cords are needed, and put a logging system on the robot brain directly so that no data cords are needed. This way the table can spin freely and unimpeded.
+
+Put the equipment on the turntable and start it recording while the turntable is stopped. Then, turn it on, wait for it to come up to speed, then turn it off. The time you spend before the recording starts is the Average-G for the calibration.
+
+Turntables are designed to spin very accurately at a given rate, either 33 1/3 RPM or 45 RPM. They are accurate because if they are far off, then the pitch which is recorded on the record will not be played back accurately. However, it is still difficult to tell if the record is in fact spinning at the required rate. If you trust the spin rate, then it is relatively easy to calibrate the gyroscope.
+
+Gyroscopes are designed to be very linear, in that twice the rotation rate will produce very close to twice the DN, and ''n'' times the rotation rate will produce ''n'' times the signal. This is true from zero to the full-scale reading, and nonlinearity is documented in the data sheet, and typically about 1% or less.
+
+==== Scale factor: Lazy Susan ====
+It is also possible to calibrate a gyroscope using a turntable with an uncontrolled speed, like a kitchen turntable ([https://en.wikipedia.org/wiki/Lazy_Susan "Lazy Susan"]). In this, no effort is made to control the speed. Instead, the turntable is marked. A mark is put on the turntable edge, and a similar mark is put on the table beneath the turntable. In the past, I have used a transparent turntable with black tape as the mark on both the turntable and the table beneath. I have also marked the outside edge such to be visible from a video camera placed off to the side. The vertical edge of a block set on the table between the turntable and the camera was the stationary mark.
+
+Once the turntable is marked, put the robot brain on the turntable and do the same Average-G as before. Then manually spin the table a counted integer number of rotations. You can integrate the (corrected-for-offset) DNs to get a total number of DN-seconds, and multiply the number of rotations by 2&pi; to get the number of radians turned. Then, it is as simple as dividing the number of radians rotated by the number of DN-seconds counted, to get the calibration in radians/(DN-second) which equals (radians/second)/DN.
+
+== 3D theory ==
+If you don't believe that the robot pitch and roll is significant, or you believe that they will cancel out, then 2D theory will be fine. However, 3D theory isn't that much more complicated, and works in either case. Once we implement the 3D theory, we might as well use it.
+
+=== Axis and Angle ===
+Rotations between two 2D coordinate frames with a common origin is simply the angle between the frames. If you rotate one frame by that angle, it will match the second frame.
+
+3D coordinate systems are harder. It will require at least 3 numbers, one for each of pitch, yaw, and roll. Due to complicated reasons, all possible representations with 3 numbers have a singularity and are [https://en.wikipedia.org/wiki/Gimbal_lock not valid] for some orientations. It is possible to make representations with 4 numbers which are free of singularities in all possible orientations. Our representation can be designed such that the singularities are when the robot has its nose pointed in places we don't expect it to be, such as straight up or down. However, the actual math for a 4-number representation isn't that much harder to understand, and is implementable without a round-trip through trig-land. This means it will actually take less time to compute on board.
+
+It is [https://en.wikipedia.org/wiki/Euler%27s_rotation_theorem provable] that given any two coordinate frames with the same origin, you can rotate one frame to match the other by rotating around a certain axis by a certain angle. This means that one intuitive way of representing a rotation is by axis-and-angle. You specify three numbers to specify the axis of rotation, and one more number stating how much to rotate the frame. Since the points along the axis don't change (that's what makes it an axis) the coordinates of the axis vector have the same value in either frame.
+
+The axis-and-angle representation is intuitive, but requires a round-trip through trig-land to actually use.
+
+=== Quaternions ===
+It doesn't really matter what quaternions are, except that a quaternion is four numbers representing a rotation in 3 dimensions, that doesn't require a round-trip through trig-land. 
+
+However, to get a common vocabulary with the literature on the subject, we will talk a bit about what a quaternion is. A quaternion is an extension of the concept of complex numbers into higher dimensions. It turns out that there is no consistent way to include division into an algebra of complex numbers with three components, one real and two perpendicular imaginary components '''i''' and '''j'''. However, there is a way to do so with ''four'' components. Therefore a quaternion is a complex number with one real part and three independent scalar parts, '''i''', '''j''', and '''k'''. Alternatively, a quaternion can be thought of as a number with a real ''scalar'' part and an imaginary  ''vector'' part. 
+
+*'''q'''=''q<sub>0</sub>''+''q<sub>x</sub>'''''i'''+''q<sub>y</sub>'''''j'''+''q<sub>x</sub>'''''k'''
+
+Given a unit-vector axis '''e''' and an angle &alpha; in the axis and angle rotation, the quaternion is:
+
+*'''q'''=''e<sub>x</sub>''sin(&alpha;/2)'''i'''+''e<sub>y</sub>''sin(&alpha;/2)'''j'''+''e<sub>z</sub>''sin(&alpha;/2)'''k'''+cos(&alpha;/2)
+
+In particular, if the rotation angle is zero, then the vector parts are multiplied by the sine of zero, and the scalar part is the cosine of zero, and we will end up with a quaternion which is equal to the pure real number 1. This is the identity quaternion, which represents a rotation of zero degrees around any axis.
+
+All quaternions that represent a rotation have unit length, meaning the sum of the squares of each component is equal to 1. This is much like a unit vector, where the sum of the squares of all three components equal 1. We call these ''unit quaternions''. There are quaternions which aren't unit quaternions, but they don't represent rotations.
+
+==== Concatenation ====
+Suppose you have three frames, say frames A, B, and C. You know the quaternion '''q'''<sub>''ba''</sub> which gives you a vector in frame B if you know it in A, and quaternion '''q'''<sub>''cb''</sub> which gives you the vector in C if you know it in B. Now you have a vector in A and want to know it in C. Equivalently, you want to get rid of frame B and be able to jump straight from A to C. You can do that by properly concatenating the quaternions. The operation is called quaternion multiplication. This multiplication can be derived from the properties of the quaternion and the distributive law, but it ends up being a weird multiplication. In quaternions, '''q'''<sub>''a''</sub>'''q'''<sub>''b''</sub>&ne;'''q'''<sub>''b''</sub>'''q'''<sub>''a''</sub>. The commutative law doesn't apply, and the order in which you multiply things matters. However, this is exactly what we need, since a 45&deg; pitch up followed by a 135&deg; yaw right isn't the same as a 135&deg; yaw right followed by a 45&deg; pitch up.
+
+Performing the quaternion multiplication is a job for a quaternion library routine. You think about it hard, just once, to write the routine, then call it wherever it is needed.
+
+==== Conjugate ====
+The [https://en.wikipedia.org/wiki/Complex_conjugate complex conjugate] of a normal two-part complex number is the number with the negative of the imaginary part, but the same real part. Similarly for a quaternion, the quaternion conjugate has all three imaginary parts negated and the real part not negated. In terms of axis and angle, this represents the axis pointing the opposite direction, so it represents the opposite rotation.
+
+If you concatenate any rotation quaternion with its conjugate, you will get the identity quaternion with real part 1 and imaginary parts zero.
+
+The symbol for the conjugate of quaternion '''q''' is '''q'''' (q-prime).
+
+=== Vector transformation ===
+To transform a vector '''v'''<sub>from</sub> from one frame to another with a quaternion '''q''', you use quaternion concatenation (multiplication). First, the vector is treated as a quaternion with zero real part, IE it is a pure vector number, as would be expected. Then, the following operation is performed:
+
+*'''v'''<sub>to</sub>='''q''' '''v'''<sub>from</sub> '''q''''
+
+This can be proven, but doing so doesn't add much to our understanding. You can look up the proof on Wikipedia, or accept it as a recipe.
+
+=== Quaternion derivative ===
+Now we are getting to the good part. 
+
+If you measure the rotation rate of the robot frame with respect to the ground, ''in the robot frame'', you can use this to calculate the derivative of the frame qaternion with the following recipe:
+
+* ''d'''''q'''/''dt''='''q''' '''&omega;'''/2
+
+where:
+*'''q''' is the quaternion describing the robot orientation
+*''t'' is time
+*'''&omega;''' is the rotation rate of the robot in radians/second. This is directly available from the calibrated gyro reading.
+
+=== 3D compass ===
+Now we have all the parts to build up our 3D compass. Initially we define a quaternion such that the robot's acceleration vector (as measured by the accelerometer) is vertical and its nose is pointed at the first waypoint. As a first approximation we can ignore the accelerometer and pretend the robot is level.
+
+Now, we do the following:
+
+#Read the gyrocompass and take note of the time between this readout and the last readout
+#Calibrate the gyrocompass reading and time interval into physical units, radians/second and seconds.
+#Calcualte the quaternion derivative
+#Multiply the derivative by the time interval and add it to the original quaternion
+#Force the new orientation quaternion to unit length
+#Use the quaternion to tranform the nose vector of the robot from the robot frame to the ground frame
+#Use <code>atan2()</code> to get the heading from the nose vector in ground frame coordinates
+
+==== Trig-land ====
+This is all relatively straightforward. It mostly requires multiply and add, along with a couple of divide and square root. The only trigonometry is to transform from vector to heading in degrees.
+
+Note that even though the definition of the orientation quaternion in terms of the axis and angle requires trigonometry, none of the numerical integration does. It may require trigonometry to calculate the original orientation quaternion of the robot, but once we have that, updating it does not require trig. The only transition to trig-land is the conversion from heading vector to heading angle. If only the sine and cosine of the heading is needed, you might even be able to skip this.
+
+
+==== Jeppesen's Law of Signs ====
+One thing to be careful about is positive/negative signs. There are several equivalent forms of the quaternion transformation, which depend on whether measurements are taken in the robot frame or ground frame, whether the quaternion conjugation is done first or last, whether the vector is in the ground or robot frame, and so on. It is easy to get these forms mixed up, and the only practical way to make sure you have it right is to actually program it and run it on the real robot. Not even a simulator will help, if the simulator doesn't use the same convention as the real robot.
+
+=== Calibration ===
+In the 2D case, we only calibrated one axis. For the 3D case, we will calibrate everything in a converging process.
+
+First, we calibrate each axis by aligning the sensitive axis of the gyro as closely as possible to the rotation axis of the turntable. We record data on each axis and calibrate each as if it was perfectly aligned.
+
+Next, we can use the measurement and rough calibration of the two axes which are out of the axis of rotation to get a better idea of how well-aligned each axis was. If the rotation axis was perfectly parallel to one sensor axis, it would be perfectly perpendicular to the other axes, and they would record zero rotation. Since the data was actually recorded a little off parallel, we can use the value measured by the other axes to get an idea of how far off we are. The square root of the sum of the squares ([https://en.wikipedia.org/wiki/Pythagorean_theorem RSS]) of the signals recorded by the other axes will be the proportional to the sine of the angle between the sensitive axis and the sensor axis, and the signal recorded by the sensitive axis will be proportional to the cosine. We then use this to figure out the angle, and divide by the cosine of the angle to get the improved scale factor. We don't have to record any more data to do this step. Once we have improved each axis, we can iterate on this step until convergence. Note that we don't assume that the misalignment is the same for all axes, we calculate the angle difference separately each time.
+
+When I did this last year, I calibrated each axis as a 2D sensor by physically setting the sensor up on edge so that each sensor axis was parallel to the rotation axis in turn. I then spun the table manually a counted integer number of times, then spun it backwards the same number of times so that ideally the sensor was back in the same orientation. This allowed me to see if the scale factor was different positive or negative (it wasn't). I then got all the data, did an average-G on the part before I moved the turntable, then did one coarse and one iteration of fine tuning for each axis. This was all done with an [https://en.wikipedia.org/wiki/IDL_(programming_language) IDL] script, but could have been done with a spreadsheet or in Python.
+
+== References ==
+[http://dx.doi.org/10.2514/2.2824 AIAA 2000-4302] ''A Review of Attitude Kinematics for Aircraft Flight Simulation''

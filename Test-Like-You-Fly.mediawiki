@@ -1,0 +1,49 @@
+In NASA, we have the saying "Test like you Fly". Make the tests as close as possible to how the device under test will actually be operated. We can test our robot algorithms like we fly them by writing a simulator in the same language as the robot code. Write some code which keeps track of steering and throttle commands and computes the position of the robot. A modified gps() and compass() routine would supply these values from the simulation rather than the real sensors. If the real robot code looked something like this:
+
+ GPSResult gps() {
+   //read the GPS
+ }
+ CompassResult compass() {
+   //read the compass
+ }
+ NavResult navigate() {
+   GPSResult g=gps();
+   CompassResult c=compass();
+   //calculate the navigation result
+   NavResult n=...;
+   return n;
+ }
+ GuideResult guide(NavResult nav) {
+   //calculate the guidance result
+   GuideResult g=...;
+   return g;
+ }
+ ControlResult control(GuideResult g) {
+   //do something, perhaps calculating a result. Maybe ControlResult is void?
+ }
+ void loop() {
+   NavResult nav=navigate();
+   GuideResult g=guide(nav);
+   ControlResult c=control(g);
+ } 
+
+You could have something like this for your simulator:
+
+ GPSResult gps() {
+   //calculate the GPS from the simulation instead of reading a real GPS sensor
+ }
+ CompassResult compass() {
+   //calculate the compass from the simulation instead of reading a real compass
+ }
+ void simulate() {
+   //simulate the motion of the robot for a fraction of a second
+ }
+ int main() {
+   //setup
+   for(;;) { //loop forever
+     simulate();
+     loop(); //call the robot loop function, which will use the simulated gps() and compass() but otherwise think it is driving a real robot
+   }
+ }
+
+Of course we want real hardware running as soon as possible, but this way, once the hardware is running, the software will be ready for it.

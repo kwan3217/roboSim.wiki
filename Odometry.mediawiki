@@ -1,0 +1,281 @@
+Odometry is the method of measuring distance moved by counting wheel rotations. This can be used as an input to the navigation routine to give it more precise (but perhaps less accurate) position information.
+
+== Hardware ==
+The odometer consists of two parts:
+# A white stripe painted on a black gear in the gearbox
+# A pair of [https://learn.sparkfun.com/tutorials/qrd1114-optical-detector-hookup-guide QRD1114] infrared diode/sensors
+
+The gearbox of the car has a [https://en.wikipedia.org/wiki/Differential_(mechanical_device) differential gear] as the last gear in the box, right before the axles. The differential gear is in the form of a cylinder with gear teeth around the circumference, and the axles sticking out holes along the cylinder axis. The gear is a little more than an inch across and a little less than an inch thick. The circular end faces of the cylinder are solid metal and suitable for painting. I removed the gearbox cover, painted a white stripe on the gear, and drilled two holes in the case 90&deg; apart for the optical sensors to look through.
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Differential%20Encoder.svg.png]]
+
+The nice thing about this is that the differential case rotates at exactly the mean speed of the two output wheels. It is as if we are measuring on a wheel exactly in the middle of the axis. Also since this is the last gear in the chain, there is no gear ratio to worry about. Every differential rotation is a wheel rotation.
+
+=== Gray code ===
+If we only used one sensor, we could tell how fast the wheel was spinning but not which direction it was going. It might also have trouble with glitches -- IE, if the wheel was stopped such that the white stripe was close to the sensor, it might switch back and forth between black and white, and it would be hard to distinguish that from wheel spin. So, we put two sensors in, 90&deg; apart. With the sensors like this, we end up with a single-track, two-head Gray code sensor. 
+
+Gray code is a two-symbol encoding, like binary place-value encoding, but with a twist. First, let's look at numbers 0-3 in binary:
+
+ 0   00
+ 1   01
+ 2   10
+ 3   11
+
+Imagine we had a different setup, where each sensor was reading a different stripe of white paint (a different track) which was designed to create this code:
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Binary%20Encoder.svg.png]]
+
+As the wheel rotates from sector 1 to sector 2, both bits have to change. Suppose the bits don't change simultaneously -- suppose the LSB changes slightly after the MSB. In this case, the code sequence will go from 1 to 3 to 2, instead of just from 1 to 2. You could have software smart enough to figure this out, I suppose, but imagine instead we come up with a code that only changes in one bit position at a time. Such a code exists, and I will prove this by exhibiting such a code:
+
+ 0  00
+ 1  01
+ 2  11
+ 3  10
+
+With this code, there are no such glitches. This is called [https://en.wikipedia.org/wiki/Gray_code Gray code], after Frank Gray, the engineer who came up with it in 1947 for this very purpose. A Gray code can be devised for any number of bits, to provide more sectors, but two bits and four sectors is plenty for our purpose. The code wheel for Gray code looks like this:
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Gray%20Encoder.svg.png]]
+
+Notice that both the tracks are just 180&deg; arcs. You can rotate one of the tracks 90&deg;, along with its head, to get a ''single-track'' Gray code. Now that the two heads are at different angles, the radius of both heads can be made the same to arrive at the final design. A single-track two-head Gray code wheel is a convenient device for determining what quadrant a wheel is in. If we needed more accuracy, we could add more heads and a more complicated track, but quadrants are fine for our purposes.
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Single%20Track%20Gray%20Encoder.svg.png]]
+
+=== Optical Sensor ===
+What we would absolutely love to have is a digital sensor, that was 0 when over black and 1 when over white. However, the sensor we are using isn't directly like that, so we need to add some hardware and software to make it work. 
+
+The QRD1114 contains a pretty normal LED, that emits in the infrared at about 940nm. It's close enough to visible light such that most digital cameras can see it, which makes things easier to test. Since it is a normal LED, we check the datasheet and see that it wants 20mA and drops 1.2V at that current. If we power it off of 5.0V, then the excess 3.8V needs to be dropped in the current limiting resistor -- 3.8V/0.02A=190&Omega;. That isn't a standard value, so we will use the next larger value to get the next smaller current. My kit has 220&Omega; resistors, which will result in a 17mA current. That's close enough to run the sensor at nearly its rated brightness, and certainly enough brightness to work.
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/LED_schem.svg.png]]
+
+A standard LED current limiter circuit
+
+The interesting part of this sensor is the phototransistor. This part is electrically a normal [https://en.wikipedia.org/wiki/Bipolar_junction_transistor bipolar junction transistor] in [https://en.wikipedia.org/wiki/Common_emitter common emitter mode], except with no base terminal. Instead, the base is connected to a photocell which generates current which is a function of the light falling on it. The more light falling on it, the more base current, and consequently the more collector-to-emitter current. When no light is falling on the transistor, no current flows, and effectively the part is an open circuit with infinite resistance. At this point, we use a pull-up resistor to tie the sensor line to VCC and get a readout near VCC. 
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Common%20Emitter%20Phototransistor_schem.svg.png]]
+
+Left: A phototransistor in common emitter mode. Right: Equivalent circuit with normal transistor.
+
+If light does fall on it, current flows, and the part becomes a resistor of less than infinite resistance. With enough light, the transistor effectively becomes a short circuit, tying the sensor output to ground and getting a readout near 0V. Effectively the transistor is a resistor which varies with light, with high (approaching infinite) resistance with no light, and low (approaching zero) resistance in light. Together with the constant pullup, the whole circuit becomes a voltage divider network. We tap the middle of the network and read the sensor there.
+
+Note that a higher readout means less light. This is characteristic of a common emitter amplifier, which has a negative AC gain. This negative gain means that an increase in the input voltage (generated by the light) results in a decrease in the output voltage. We could have put the resistor below the transistor and made a common collector amplifier which would have given us an increase in output voltage with increased light. I chose a common emitter circuit because the majority of example circuits using this device use the common emitter mode. This isn't terribly interesting to us since the bar code is symmetrical and works the same whether we think of black or white as being 1 or 0. In the example circuits I have seen, 10k&Omega; is a pretty typical value to use for the pullup. Also note that this is an analog sensor, with the voltage output of the voltage divider related to the light falling on the sensor.
+
+The whole part is a diode right next to a phototransistor. The optical axes of both parts are parallel to each other. The diode emits into a cone about its axis, and the transistor is sensitive to light in a cone about its axis. Since the parts are very close together, their axes are close also, and their cones overlap starting a small finite distance away from the detector. The farther away the sensor is from a reflective surface, the less light arrives back at the phototransistor. But, if the surface is too close, little light makes it from one to the other because the cones don't overlap as much. These two effects combine to give a maximum sensitivity to a reflective surface about 1mm away from the sensor. The distance isn't critical, and I didn't measure what was achieved in this encoder. Anything between 1mm and 5mm will still be readable just fine.
+
+Since the sensor is light-activated, it can sense light other than what its own diode makes. This includes things like room light and sunlight. As such, if it is possible, it is best for the sensor and encoder wheel to be in a reasonably light-tight enclosure. The gearbox counts as such. This is the main reason that I couldn't get an external encoder working last year, because sunlight overwhelmed the diode signal.
+
+So, since the parts are mechanically combined but electrically distinct, the circuit to drive them is basically just the two parts in parallel. 
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Encoder%20Head_schem.svg.png]]
+
+R1 is the pullup resistor for the sensor voltage divider, while R2 is the current limiter for the LED. Both circuits have common ground and both are connected to power through their respective resistors. The signal wire is connected between R1 and the phototransistor collector.
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Encoder%20Head_bb.svg.png]]
+
+The actual implementation is a few wire snips, a few globs of solder, and judicious use of shrink tube for strain relief and insulation. The first head I did doesn't have as much shrink tube, so hot glue is used as a substitute. Both sensors were tacked down carefully with a couple of dabs of glue -- we want as little glue as possible in the hole to foul the gears or block the light. Once they were tacked down, both sensors were then liberally flooded with glue to mechanically hold them in place. One sensor is near the top of the gear directly above the axle, and one is directly behind and on the same vertical level as the axis.
+==== References ====
+[http://www.radio-electronics.com/info/data/semicond/phototransistor/photo-transistor-circuits-symbols.php]
+[http://engr.case.edu/merat_francis/eecs245/Datasheets/Sharp%20photodevices.pdf]
+== Software ==
+The outputs of the two sensors are analog voltages. To be useful to navigation, we will have to convert this to digital and process it further into wheel quadrant and rotation counts.
+
+=== Analog to Digital ===
+What we would like is a simple device which returns 1 if the sensor is over black, and 0 if over light. We have that analog circuit instead. So, we need to take a couple of steps. First, we read the sensors with the Arduino analogRead() function as follows:
+
+ void setup() {
+   pinMode(A0,INPUT);
+   pinMode(A1,OUTPUT);
+   pinMode(A2,OUTPUT);
+   pinMode(A3,OUTPUT);
+   pinMode(A4,INPUT);
+   digitalWrite(A2,LOW);
+   digitalWrite(A1,HIGH);
+   digitalWrite(A3,HIGH);
+ }
+
+ void loop() {
+   regs[2]=micros();
+   regs[0]=analogRead(0);
+   regs[1]=analogRead(4);
+   regs[3]=micros();
+ }
+
+The <code>setup()</code> function sets the analog pins up properly. We use some of the analog pins as digital out specifically to supply power to each sensor. The parts draw about 15mA, so there isn't any trouble supplying that much current. The vast majority of that current is used to light the LEDs, and the output pins on an Arduino are specifically designed to be able to directly drive LEDs. The loop() part reads the analog inputs.
+
+Now, suppose we get a reading of 200 for one of the sensors. Is that white or black?
+
+=== Looking at the data ===
+
+Typical data from the sensor looks like this:
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/EncoderData.png]]
+
+This is a sample of actual encoder data. On this chart, more light (white) is down and less (black) is up. Time is on the horizontal axis. The wheel was spinning at its full unloaded speed, about 27Hz. We see the two heads which are about 90&deg; out of phase as expected, generating a perfect quadrature signal. 
+
+We also see that white is at about 150DN, while black is considerably higher, but different for both sensors. This probably relates to how much glue is between the sensor head and encoder wheel in each sensor. In any case, with all of its faults, this is a pretty good signal, and is easily readable by the right software.
+
+The blue signal has almost exactly 5.5 cycles (6 peaks, but only 5 troughs) in the 0.2 seconds of this sample. This corresponds to 27.5Hz, near enough the same value as measured by the oscilloscope when it was hooked up to that.
+
+=== Thresholds and hysteresis ===
+The obvious thing to do is to set a threshold. If the signal is below this threshold, then it is counted as white, and if above, then black. However, we need to be careful about a couple of things:
+
+# The threshold might depend on environmental conditions. What if there is a light leak? The glue used is transparent. The black and white levels might be different outside in the sun.
+# What if the wheel is stopped right over the border? The readout might joggle back and forth rapidly between black and white. With the dual-sensor encoder, this isn't that big of a deal, but it would at least generate more wheel events and possibly more computer load.
+
+We solve the first problem with a dynamic threshold. The computer attached to the sensor continually monitors the sensors and always remembers the highest and lowest value it has ever seen. The threshold is then set in between these two values.
+
+We solve the second problem with a technique called [https://en.wikipedia.org/wiki/Hysteresis hysteresis]. We actually maintain two thresholds, one at about 30% of the difference between low and high, and one about 70%. Whenever the signal ''was'' low, we use the high threshold. If the current value is above the high threshold, the sensor now reads high, and we use the low threshold to detect transitions back to low. 
+
+For instance, suppose the low threshold is at 200 and the high is at 400. The sensor was previously low, lets say 150DN. Now the sensor is crossing the edge between white and black and is starting to go high. As the sensor passes 200, we don't switch to high yet. We wait for it to get all the way up to 400 before we switch. Let's say instead that we had one threshold at 300. Also suppose the signal was noisy
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/NoHysteresis.svg.png]]
+
+Notice that due to the noisy signal, the interpreted value switches several times between white and black.
+
+So, what we do instead is use two thresholds. Since the signal starts low, we use the high threshold. The first time the first peak of noise juts above the high threshold, we immediately start using the low threshold. This way, even though the signal is noisy, the output is not.
+
+[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/WithHysteresis.svg.png]]
+
+Hysteresis is pretty easy to implement in software. In hardware, a special logic gate called a [https://en.wikipedia.org/wiki/Schmitt_trigger Schmitt trigger] is used. This circuit effectively has the one bit of memory necessary to implement hysteresis.
+
+=== Our encoder signal ===
+We also notice from our data that the bottoms are very flat, while the tops are noisy. A transistor, including a phototransistor, has a saturation mode. In this mode, even if there is more signal at the base, the transistor is already as fully conductive as it can be. Further input signal will not increase the conductance any further. For us, the sensor is such that the white stripe drives the transistor well into saturation. We give the sensor more light than it can handle. It isn't hazardous to the sensor, its just that the sensor stops responding further. On the dark end, the sensor is not in saturation. Some light does reflect off the black metal, so some signal gets back and since the sensor is not in saturation, we actually see the variations due to things like screw heads. 
+
+As a result, we probably want both thresholds pretty close to the low end, like maybe at 10% and 30%.
+
+=== Counting wheel rotations ===
+From here things get easy. We now have a 1 or 0 from each sensor head, and using some simple logic or a simple table, we use that as a Gray code and calculate or look up what sector we are in. Every time we click from sector 3 to sector 0, we increase the whole number wheel rotation count, and every time we click from sector 0 to sector 3, we decrease the count. If the wheel rotation count is shifted over by 2 bits, we can use the lowest 2 bits for sector number, and the upper bits for full rotation number. Don't use Gray code for the sector number, use the translated number in normal binary. In other words, the counter isn't of full rotations, but of quarter rotations. The lower two bits will be an absolute number, not dependent on startup or memory. In other words, if the encoder says we are in sector 2 when we start up, the wheel count will be 2 quarter-turns.
+
+== Details ==
+This is where the Devil is...
+
+=== Speed and Distance ===
+By recording when the wheel transitions happen, we can measure the time between clicks and calculate the rotation speed from this. 
+
+That's the easy part.
+
+If the wheels were rigid and didn't slip, we could just multiply the wheel rotation count by &pi; times the wheel diameter and get the distance traveled. Since a perfectly rigid wheel does slip, those two conditions are contradictory -- we can't really do that. In practice, the designers of the car traded wheel rigidity for grip by putting soft rubber tires on them. As a consequence, the "diameter" to be used in this formula may not be the measured diameter of the tire. Furthermore, I have observed the tire actually stretch when it is spun at full speed under no load. The effective radius might be a function of speed.
+
+So, we will have to calibrate things. By laying out a measured distance (I have a surveyor's tape) we can drive it and measure the time it takes to go from end to end. If we were really smart, we could have a camera on the car which looks at the tape so we get a frame-by-frame measurement of the car's travel. 
+
+=== Sector Size ===
+The white stripe on the gear is about 180&deg;. I say about, because I painted it on with a paint marker and didn't take any special care to get it exactly right, even to the extent of getting the end lines straight. In fact, the gear I was painting on has four screw heads, spaced 90&deg; around the gear. I painted one screw head, the space between it and the next screw head, that middle screw head, all the space between it and the next screw head, and that last screw head. As a consequence, the white stripe is much like the drawing on the top of this page, with a round end and therefore occupying more than 180&deg;
+
+The two sensor heads are about 90&deg; apart. I say about, because I eyeballed the sensor head positions. The top sensor is approximately at top-dead-center of the gear, and the other sensor is approximately at back-dead-center.
+
+As a result, there is no guarantee that any two sectors are the same size. When calculating speed, it would be best to compare the time of a click from one sector to the next with the time of the corresponding sector in the previous complete wheel rotation, and not from one sector to the next. IE compare click 1-2 to the previous 1-2, not click 0-1.
+
+== Interface ==
+The odometer is controlled by a dedicated Arduino Nano with an ATMega328. This is because the Raspberry Pi does not have any ADCs. That Arduino will be running a program which reads the sensors as quickly as possible and generates output in two ways:
+
+#Digital pins 7 and 8 directly corresponds to the interpreted values of the encoders.
+#The device will be an I2C slave with several registers.
+
+=== GPIO ===
+The odometer software will set the digital pins 7 and 8 to reflect the interpreted value, IE 0 is white and 1 is black. Pin 7 will correspond to the sensor head on A0, while pin 8 will correspond to A1. Since this is software, it will be updated at the same rate that the loop() routine runs. The Pi could read these pins, but then you have to be careful with timing, and the Pi is notorious for not having any high-precision timing. We have to write this code anyway, so we might as well put it on the computer which isn't doing anything else.
+
+=== I2C ===
+We will use I2C to implement the rest of the digital interface. I2C is a very low-level protocol, so we will borrow concepts from other sensors and implement a register interface. 
+
+From the I2C point of view, the sensor is considered to have a number of 8-bit registers, each with its own 8-bit address. When the master wants to write a register, it sends the I2C part address with the write bit set, the register address, then one or more data bytes, with the stop condition sent on the last byte. When it wants to read, it writes the I2C part address and register address, then commands a read of one or more bytes. We can think of this as a command to write zero bytes to a register address, followed by a read from whichever register was last addressed.
+
+The sensor (Arduino Nano) maintains a register pointer. Each time that a write command comes in, the register pointer is set to the address indicated by the command. Writes and reads then proceed from that point. If more than one byte is commanded to be read or written, the register pointer automatically increments between reads/writes. When the pointer hits the end of the register bank, it loops back to address 0.
+
+So, lets say I wanted to read four consecutive bytes, starting at address 3.
+
+*Master addresses slave and writes 1 byte, 0x03. 
+**Slave sets address pointer to 0x03
+*Master address slave and reads 4 bytes
+**Slave transmits value in registers 0x03, 0x04, 0x05, 0x06 in turn. Address pointer is 0x07 after.
+
+This part also supports a burst mode. The most important data is the time of the last click, the wheel count and sector value, and the wheel speed. We put those three registers consecutive in register space, starting at 0x00. All the other registers are available at whatever rate the master wants, but I don't anticipate them being used in flight. When the address is at 0x0B and incremented, rather than going to 0x0C, it resets to 0x00. This means that you can set the pointer to 0, read 12 bytes to get the most interesting part of the sensor state, then without re-sending the register address, read 12 bytes again to re-read the sensor.
+
+The remainder of the interface definition is the register map. All multibyte values are in little-endian order, IE the least significant byte is in the register with the lowest address. This reflects the ATmega328 and G++ compiler internals. This only documents the names -- the addresses haven't firmed up yet, so refer to the [https://github.com/kwan3217/arduino/blob/master/Robodometer/Robodometer.ino source code] for the current assignment
+
+{|
+|-
+! Name !! R/W !! Signed/unsigned !! Size (bytes) !! Description
+|-
+| T  || RO || unsigned || 4 || Timer value just before readout where last sector click occurred
+|-
+| WC || RO || signed || 4 || Wheel quarter-rotation count. Lowest two bits are current absolute sector number, while upper 14 bits are signed two's complement count of full wheel rotations.
+|-
+| DT || RO || unsigned || 4 || Timer ticks since the last time this sector was seen, useful for speed calculations
+|-
+| ID || RO || - || 2 || ID register. Reads as 0x534B, 'SK' for St Kwan's.
+|-
+| RST || WO || - || 2 || Reset register. Write to perform various resets.
+|-
+| A[0..1] || RO || unsigned || 2 || Raw ADC readout for each sensor head at last readout
+|-
+| A[0..1]_min || RO || unsigned || 2 || Lowest ADC value ever seen for each sensor head
+|-
+| A[0..1]_max || RO || unsigned || 2 || Highest ADC value ever seen for each sensor head
+|-
+| A[0..1]_low || RO || unsigned || 2 || Low threshold for edge detection for each sensor head. If the sensor state is 1 and the readout is below this value, sensor state transitions to 0.
+|-
+| A[0..1]_high || RO || unsigned || 2 || High threshold for edge detection for each sensor head. If the sensor state is 0 and the readout is above this value, sensor state transitions to 1.
+|-
+| A[0..1]_lowfrac || R/W || unsigned || 1 || Low threshold for edge detection as a fraction of the way from min to max. 0 represents exactly min, while 255 represents max. Default is 32, representing about 12%
+|-
+| A[0..1]_highfrac || R/W || unsigned || 1 || High threshold for edge detection as a fraction of the way from min to max. 0 represents exactly min, while 255 represents max. Default is 96, representing about 36%
+|}
+
+*DT: This is the difference between T0 at the time that the sensor transitioned into this sector, and the T0 at the last time that the sensor transitioned into this sector. It therefore represents the time it took the wheel to rotate all the way arount to this sector in microseconds. Dividing one million by this number will give the rotation speed in rotations/second (Hz). If you cared, dividing sixty million by this number would give RPM. This value is 0xFFFFFFFF if this sector has only been seen once, and indicates that the speed is invalid. Representing speed this way handles the issue mentioned above about the sensor only being approximately 180&deg; and 90&deg;. So for instance, if the current sector is 2, DT represents the time between the previous time it clicked into sector 2 and the current time. Once the sector increments to 3, DT will represent the time between the previous time it clicked into sector 3, not sector 2 or any other sector. The rationale is that the speed is integrated and smoothed out over a full rotation, but available once every quarter-rotation. If the sectors were perfect and the wheel was rotating at constant speed, all sectors would give the same value. Since the sectors are not perfect but the code would have to assume that they are, measuring rotation from one sector to the next would represent a rotation of not exactly 90&deg; and not exactly the same size as all other sectors, so not exactly the true rotation speed. Complete rotations from one sector back to the same sector ''are'' perfect.
+*Reset: This one is a bit mask. Writing a 1 to each position resets the corresponding values, while writing a 0 has no effect. Bits positions not mentioned here are reserved, but if you write 0xFFFF, you are guaranteed to reset everything. If all the bits you care about are in one or the other byte of this double-byte register, you only have to write that one.
+{|
+|-
+! Bit !! What gets reset
+|-
+| 0   || Wheel counter integer rotation part
+|-
+| 1   || A0 minimum
+|-
+| 2   || A1 minimum
+|-
+| 3   || A0 maximum
+|-
+| 4   || A1 maximum
+|-
+| 5   || Fractional limits set back to default
+|}
+
+=== Implementation ===
+The registers are implemented as an array of unsigned bytes. This memory is used as the active storage for values -- IE whenever the code references A0, it uses a pointer into this array.
+The Wire library is used to handle the low-level I2C stuff. Whenever a write (slave receive) occurs, the first byte
+
+== Navigation ==
+Now that we have wheel clicks, what do we do with them?
+
+If we didn't have a compass or some way of measuring heading, then we would be lost. If we do have an accurate compass, and we are going in a straight line, then we can use simple trigonometry to figure out our change in northing and easting
+
+*&Delta;''e''=&Delta;''s''sin(&beta;)
+*&Delta;''n''=&Delta;''s''cos(&beta;)
+
+where:
+
+*&Delta; is the universal symbol for "change in" a certain variable
+*''e'' is easting
+*''n'' is northing
+*&beta; is heading east of true north.
+*''s'' is the distance traveled as reported by the odometer. 
+
+If we are maneuvering, then two things need to be taken into account:
+
+# The robot isn't traveling in a straight line, so the distance we measure is greater than the actual distance to the new point
+# The heading isn't constant so we need to pick a representative heading
+
+For the first item, the easy approximation is to ignore it and just go in a straight line. The more complicated approximation is to use the distance traveled as a chord length, and the angle of the chord is the change in heading.
+
+For the second item, the easy approximation is to use the current heading. The more complicated approximation is to use the mean of the heading at the beginning and end.
+
+Both of these approximations can be eliminated by using a chord formula, and presuming only that the change in heading is constant. That formula can be determined, but it's not interesting at this point.
+
+The issue with using the odometer and compass as the sole navigation sensors is that if either one has an inaccurate calibration or accumulates error (drifts) then there is nothing to correct it. So, we should use the GPS along with the compass and odometer. Now how do we combine things?
+
+Since the GPS is delayed, we have the following timeline:
+
+# The PPS for the next fix arrives. We clear the odometer accumulators and keep track further from this point. However, because we don't have a position yet, we can't 
+# Several odometer clicks arrive. We accumulate the change in northing and easting from the PPS
+# The GPS position arrives. Now we know what the position was back at the time of the PPS, so we can convert the delta-position into an absolute position.
+# More odometer clicks arrive. We accumulate the absolute northing and easting, because we have a GPS position to base it on.
+# The PPS for the following fix arrives. Now what? We don't have a position yet, so we can't use the following odometer clicks to get an absolute position relative to this fix. But, if we reset the delta-position accumulators, we can't do positioning from the previous PPS either.

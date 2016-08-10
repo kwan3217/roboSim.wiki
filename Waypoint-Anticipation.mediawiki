@@ -1,0 +1,57 @@
+Yukari 4 is the version of Yukari for AVC 2016. The primary improvement is that we will actually use the full year we have to practice and work out the bugs. Yukari 4 isn't just aiming to make the turn, or even to just finish, but to make the podium. Mimimum mission success is completing the course. Full mission success is making the podium for the Micro/PBR class.
+
+The budget is still zero, plus the hardware on my bench, which includes Yukari 3.
+
+== Navigation changes ==
+I wish Yukari 3 had a wheel encoder. I tried to add one, but it didn't work in bright sunlight. I think I can build one in with a minimum amount of hardware by drilling a hole in the gearbox case, painting a spot on the gear, and putting a line-following sensor in the hole. I have paint, drills, and line-following sensors. This will put the sensor in a light-tight environment. 
+
+Handling the wheel encoder is done in the Navigation module. To the controller, the line-follower sensor is an analog sensor with voltage output. The software will read the sensor periodically (I figure either make a timer interrupt or read it on every <code>loop()</code>). The handler will then keep track of the minimum and maximum values it has ever seen, and detect an edge when we cross going up halfway between the minimum and maximum. We might put in two encoders to do quadrature direction detection, but since we only plan on going forward, I don't expect this will be a problem. We might also put in some hysteresis - it counts as a rising edge if it was low and crosses through say 0.7 of the way from low to high. Once it is high, it counts as a falling edge if it crosses back through 0.3.
+
+In any case, when the sensor handler detects an edge, it calls another routine in the nav module and tells it we have gone forward one tick. The length of a tick is known, and the heading is known from the gyroscope, so we can use simple trig to update the state:
+
+*&Delta;''x''=''s''sin(&phi;)
+*&Delta;''y''=''s''cos(&phi;)
+
+where ''s'' is the distance the robot travels in one tick and &phi; is the estimated heading. If GPS is available, we use it as before to do position updates from GPRMC sentences. If not, we are eligible for the no-GPS bonus.
+
+== Guidance changes ==
+What I think is going wrong is that there is too much lag between the time that the GPS calculates a fix and the machine is able to react to it. There is also an element of lag between the time the robot passes the waypoint and it gets the next GPS point.
+
+Let's tell a story. One day, Yukari the robot is driving along, heading for the first waypoint. In fact, it's not headed for the first waypoint at all, but a point beyond the waypoint. Yukari knows about turning radii and imperfections in measurements, and never wants to steer to a point within its minimum turning radius. Therefore it aims for a point 10 meters beyond the waypoint, but switches to the next waypoint when it passes the first waypoint (not the target 10 meters beyond).
+
+Yukari passes a waypoint at 18:01:32.16UTC. At this point in time, it is on the line perpendicular to the baseline running through the waypoint. However, the next GPS fix isn't until 18:01:33.00. Since Yukari is trucking along at 3m/s, it has gone more than 2m past the waypoint before it gets a waypoint fix. It doesn't receive the message from the GPS for another 0.2 seconds, and therefore goes another 0.6m past the waypoint. Yukari doesn't know that the GPS reading has been delayed, so it doesn't take this into account. It thinks that when it receives the GPS message, that the message is current. Therefore turns a whole 3m late. By this time, it may be in the fence.
+
+Yukari 4 is a much smarter robot. First, it pays attention to the PPS pulse from the GPS. As a result, it knows when the GPS reading takes effect. Second, it remembers the last several fixes. It draws a straight line through the fixes, predicts when it will pass the waypoint, and turns at that point.
+
+More details. Previously I just wanted to record PPS because it was interesting to precisely synchronize things, but I didn't have any operational controlling reason to do so. Now I do. We put a wire from the GPS PPS to the Loginator AD5 pin, which is in turn in capture mode on timer 0, channel 2. We will track the last several GPS fixes, including their times. We can fit through the points. It won't be just a normal 2D fit, but rather two 2D fits, one through the time points and the northing, and one through the time and easting. These two lines can be considered a single parametric curve with time as the parameter.
+
+Once we have these two lines, we can find out when the dot product is zero:
+
+The predicted position at any time is:
+
+*''x''<sub>''r''</sub>(''t'')=''m''<sub>x</sub>''t''+''b''<sub>''x''</sub>
+*''y''<sub>''r''</sub>(''t'')=''m''<sub>y</sub>''t''+''b''<sub>''y''</sub>
+
+Or in vector form:
+
+*'''r'''<sub>''r''</sub>(''t'')='''m'''''t''+'''b'''
+
+where '''r'''<sub>r</sub>(''t'') is the estimated position of the robot at time ''t'', '''m''' is the estimated velocity, and '''b''' is the estimated position of the robot at ''t''=0. The base waypoint is '''r'''<sub>0</sub>='''i'''''x''<sub>0</sub>+'''j'''''y''<sub>0</sub> and the next waypoint is '''r'''<sub>1</sub>='''i'''''x''<sub>1</sub>+'''j'''''y''<sub>1</sub>. So, the vector from the robot to the waypoint is:
+
+*&Delta;'''r'''<sub>''r''1</sub>='''i'''&Delta;''x''<sub>''r''1</sub>+'''j'''&Delta;''y''<sub>r1</sub>='''r'''<sub>1</sub>-'''r'''<sub>r</sub>(''t'')
+
+(Subscripts denote relative vector from the first subscript to the second). The vector from the base waypoint to the next waypoint is a constant 
+
+*&Delta;'''r'''<sub>01</sub>='''i'''&Delta;''x''<sub>01</sub>+'''j'''&Delta;''y''<sub>01</sub>='''r'''<sub>1</sub>-'''r'''<sub>0</sub>
+
+and only has to be calculated when the waypoints change. So the dot product is:
+*&Delta;'''r'''<sub>''r''1</sub>&#x2219;&Delta;'''r'''<sub>01</sub>=0=&Delta;'''r'''<sub>01</sub>&#x2219;('''r'''<sub>1</sub>-'''r'''<sub>''r''</sub>(''t''))
+
+[[Waypoint Anticipation derivation|Skipping much derivation]], we arrive at:
+
+*t=[&Delta;'''r'''<sub>01</sub>&#x2219;('''r'''<sub>1</sub>-'''b''')]/[&Delta;'''r'''<sub>01</sub>&#x2219;'''m''']
+
+=== Caveat ===
+Watch out for turns! Maybe we want to do something like the compass countdown, where we reset the remembered states whenever the yaw rate is too great. Otherwise, if the fit line runs away from the waypoint, then the time of next waypoint is in the past.
+
+This is the predicted time of waypoint passage. We can watch for this time, and if the actual time is greater than this, we change to the next waypoint. Might as well use floating point t() rather than integer TC which rolls over every minute. We watch for this time every time around loop(), not just every $GPRMC sentence. I have seen a similar technique referred to as "nowcasting", or in other words using data from the past to estimate the current state. It's not a forecast, because the estimation time (I keep wanting to type "prediction") is the present, not the future.

@@ -1,0 +1,53 @@
+== Terms and definitions ==
+=== Waypoint ===
+Pretty simple, really. Open up Google Earth, drop a few numbered pins on the map, and tell your robot to go to each point in order. As always, the details and nuances are where things get interesting.
+
+We will consider navigation on a flat plane, or section of the Earth's surface small enough to treat as a flat plane. The AVC course easily fits into this.
+
+=== Azimuth ===
+[https://en.wikipedia.org/wiki/Azimuth Azimuth] (symbol &alpha;, alpha) is the direction from one point to another, defined as the angle east of true North of the straight line from the first point to the second. If there is a point 50 meters north and 50 meters east of your current position, then that point is at an azimuth of 45&deg;. Similarly a point 50 meters east and about 86 meters north is at an azimuth of 30&deg;. Azimuth varies from 0&deg; around to almost 360&deg; (not exactly 360&deg; but arbitrarily close, as a point at an azimuth of 360&deg; is also at 0&deg;). A point south of you would have an azimuth of 180&deg;, and one to the west would have an azimuth of 270&deg;.
+
+It is basic trigonometry to figure out the azimuth of a point:
+
+If you know the distance ''r'' and azimuth &alpha; of a point relative to here, you can find the east component &Delta;''x'' and north component &Delta;''y'' of the vector from here to there.
+
+* &Delta;''x''=''r''sin&alpha;
+* &Delta;''y''=''r''cos&alpha;
+
+If you know the components of the vector, you can figure the distance and direction using the Pythagorean theorem and trigonometry
+
+* ''r''=sqrt(&Delta;''x''<sup>2</sup>+&Delta;''y''<sup>2</sup>)
+* &alpha;=tan<sup>-1</sup>(&Delta;''x''/&Delta;''y'')
+
+The latter equation requires care with the quadrant of the angle. If &Delta;''x'' and &Delta;''y'' are both negative, their ratio is positive, just as if both &Delta;''x'' and &Delta;''y'' are positive. Most languages have a two-argument function which computes the inverse tangent taking care of signs and quadrants. It is most commonly called something like <code>atan2(y,x)</code> where the first argument is the numerator, and the bottom is the denominator.
+
+Notice that these may be different from another convention you have seen, where angles are measured counterclockwise from the horizontal axis. This is because we are measuring East of North, while the other convention is North of East. Also, notice that our definition of azimuth assigns a positive number to all possible azimuths, while most programs' <code>atan2()</code> function will produce an angle that is either positive or negative. Further, most languages work with radians instead of degrees for their trigonometry arguments. That's OK, we will just use radians internally, doing the conversion to degrees only when necessary to print a result or to interpret a GPS value expressed in degrees.
+
+=== Heading ===
+A similar term is [https://en.wikipedia.org/wiki/Heading_%28navigation%29 heading], which is the angle east of true north that a vehicle is pointing. 
+
+We will use the symbol &beta; (beta) for heading, and also measure it from 0&deg; to almost 360&deg;, or from 0 to 2&pi; radians.
+
+=== Course ===
+For the robots we are considering (built into RC cars), the direction the vehicle is pointed (vehicle body axis) is the same as the direction of travel, but in boats, aircraft, or spacecraft, the direction of motion might be different than the direction the nose of the vehicle is pointed. In boats and aircraft, the direction of motion relative to the water or air is very close to the direction the vehicle is pointing, but the water or air may itself be moving, and the heading may be different from the direction of travel relative to a fixed point on the ground. On a spacecraft, the direction of motion is unrelated to the direction the spacecraft is pointed, even if it has such a concept as a "nose". In any of these cases, the heading is the direction the vehicle is pointed, and the [https://en.wikipedia.org/wiki/Course_%28navigation%29 course] is the direction it is traveling.
+
+However, for cars, the heading and course are identical, so we won't distinguish. We will always use the term ''heading''.
+
+== One waypoint navigation ==
+If there is only one waypoint, then the problem is simple. Guidance calculates the azimuth from the robot to the waypoint using the above formulas, and asks the control system to make the heading equal to the azimuth.
+
+The only question is how do we know when we have reached the waypoint? Guidance knows about how far it is from the waypoint, and in principle can steer the robot to point exactly at the waypoint, but in practice, aiming for a target of literally zero size with a finite-sized vehicle and uncertain, noisy navigation, is asking for trouble. How close do we need to get? Is distance from the waypoint even the right concept? If we set the limit to a foot, and drive two feet to the right of the waypoint, should we turn around and go back? What does "to the right" even mean in this context?
+
+Think about the vector dot product and cross product, and see if you can come up with an answer before looking further.
+
+Do you have your own answer yet? Are you stumped? Then keep reading.
+
+The solution I have found is to not just think of the current waypoint as a target, but to think of the last waypoint (or starting position if there is no previous waypoint) as the basepoint, and think about the baseline from the base point to the waypoint. You can think about drawing a finish ''line'' through the target waypoint across (perpendicular to) the baseline and ask when you are across it. 
+
+[[https://github.com/kwan3217/RoboSim/blob/master/wiki_images/Baseline%20Navigation.svg.png]]
+
+Was this enough of a hint? Keep thinking about it.
+
+Now for the clever part. We draw a vector from the waypoint to the robot, and another from the waypoint to the base point. It is important that the waypoint is the tail of both of these vectors. Remember that the dot product is proportional to the cosine of the angle between the factor vectors. If the vectors are parallel, then the angle is zero, the cosine term is 1, and the dot product is the products of the lengths of the vectors. If the angle is acute, the cosine term is still greater than 0. When the angle is right and the vectors are perpendicular, the cosine term goes to zero and the dot product is zero no matter what the lengths of the vectors are. And, if the angle is obtuse, then the cosine term is negative. Since the lengths of the vectors are always positive, the only way the dot product can be negative is if there is an obtuse angle between them. If the vectors point exactly in opposite directions, then the angle between them is 180&deg;, the cosine term is -1, and the dot product is the negative of the product of the two vectors' lengths.
+
+We can calculate the dot product. It's easy, just a pair of multiplies and an add. No trigonometry involved. So, we calculate the dot product of these two vectors, and if it's positive, we still have some distance to travel. If it is negative, ''we have crossed the finish line'' and can hit the brakes. Or, set up the next waypoint.

@@ -1,0 +1,11 @@
+Software design homework: in space flight, they talk about navigation, guidance, and control. This applies pretty cleanly to AVC robots as well. Navigation is figuring out where you are, guidance is figuring out where you need to go, and control is figuring out how to steer in order to do what guidance wants. In a sense, guidance is the captain, navigation is the navigator, and control is the helmsman.
+
+Imagine a robot that has a GPS and a compass. The GPS updates once per second, while the compass can be read many times per second, say once every 50ms for concreteness. It also has a steering servo and a throttle servo.
+
+In session terms, imagine you have a GPS() function which takes no input and returns a structure containing the GPS reading. You can call this routine whenever you want, but if you call it twice before the GPS updates, you will get the same position. Imagine you also have a compass() function which also takes no input and returns the current heading. Like the GPS, if you call it before the compass updates, you will get the same heading.
+
+You use the servo library to control steering and throttle, one object for each.
+
+Think about what the loop() part of the program would look. Would you have a navigate() , guide() and control() function? What would the inputs and outputs of each look like? Which routines would call the GPS() and compass() routines? Which would call the servo routines? How would the routines communicate? What would loop() look like?
+
+*[[Test Like You Fly]] One possible structure for the robot code, and also how to test it without putting it on a robot.
