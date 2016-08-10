@@ -51,7 +51,7 @@ A standard LED current limiter circuit
 
 The interesting part of this sensor is the phototransistor. This part is electrically a normal [https://en.wikipedia.org/wiki/Bipolar_junction_transistor bipolar junction transistor] in [https://en.wikipedia.org/wiki/Common_emitter common emitter mode], except with no base terminal. Instead, the base is connected to a photocell which generates current which is a function of the light falling on it. The more light falling on it, the more base current, and consequently the more collector-to-emitter current. When no light is falling on the transistor, no current flows, and effectively the part is an open circuit with infinite resistance. At this point, we use a pull-up resistor to tie the sensor line to VCC and get a readout near VCC. 
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Common%20Emitter%20Phototransistor_schem.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/Common%20Emitter%20Phototransistor_schem.svg.png]]
 
 Left: A phototransistor in common emitter mode. Right: Equivalent circuit with normal transistor.
 
@@ -65,11 +65,11 @@ Since the sensor is light-activated, it can sense light other than what its own 
 
 So, since the parts are mechanically combined but electrically distinct, the circuit to drive them is basically just the two parts in parallel. 
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Encoder%20Head_schem.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/Encoder%20Head_schem.svg.png]]
 
 R1 is the pullup resistor for the sensor voltage divider, while R2 is the current limiter for the LED. Both circuits have common ground and both are connected to power through their respective resistors. The signal wire is connected between R1 and the phototransistor collector.
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Encoder%20Head_bb.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/Encoder%20Head_bb.svg.png]]
 
 The actual implementation is a few wire snips, a few globs of solder, and judicious use of shrink tube for strain relief and insulation. The first head I did doesn't have as much shrink tube, so hot glue is used as a substitute. Both sensors were tacked down carefully with a couple of dabs of glue -- we want as little glue as possible in the hole to foul the gears or block the light. Once they were tacked down, both sensors were then liberally flooded with glue to mechanically hold them in place. One sensor is near the top of the gear directly above the axle, and one is directly behind and on the same vertical level as the axis.
 ==== References ====
@@ -107,7 +107,7 @@ Now, suppose we get a reading of 200 for one of the sensors. Is that white or bl
 
 Typical data from the sensor looks like this:
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/EncoderData.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/EncoderData.png]]
 
 This is a sample of actual encoder data. On this chart, more light (white) is down and less (black) is up. Time is on the horizontal axis. The wheel was spinning at its full unloaded speed, about 27Hz. We see the two heads which are about 90&deg; out of phase as expected, generating a perfect quadrature signal. 
 
@@ -127,13 +127,13 @@ We solve the second problem with a technique called [https://en.wikipedia.org/wi
 
 For instance, suppose the low threshold is at 200 and the high is at 400. The sensor was previously low, lets say 150DN. Now the sensor is crossing the edge between white and black and is starting to go high. As the sensor passes 200, we don't switch to high yet. We wait for it to get all the way up to 400 before we switch. Let's say instead that we had one threshold at 300. Also suppose the signal was noisy
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/NoHysteresis.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/NoHysteresis.svg.png]]
 
 Notice that due to the noisy signal, the interpreted value switches several times between white and black.
 
 So, what we do instead is use two thresholds. Since the signal starts low, we use the high threshold. The first time the first peak of noise juts above the high threshold, we immediately start using the low threshold. This way, even though the signal is noisy, the output is not.
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/WithHysteresis.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/WithHysteresis.svg.png]]
 
 Hysteresis is pretty easy to implement in software. In hardware, a special logic gate called a [https://en.wikipedia.org/wiki/Schmitt_trigger Schmitt trigger] is used. This circuit effectively has the one bit of memory necessary to implement hysteresis.
 
