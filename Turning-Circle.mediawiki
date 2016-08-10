@@ -6,14 +6,14 @@ Since each wheel has a preferred direction, we can imagine the wheel on the path
 
 Turning on a bicycle is some complicated gyroscopic thing that I don't completely understand myself. I just know how to do it intuitively. Turning a 4-wheeled vehicle is complicated because each wheel that steers has to be turned at a slightly different angle. So, we are just going to consider the left or right half of a 4-wheeled vehicle. The front wheel is free to  pivot, and its center of rotation is imagined to be directly above its contact patch.
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Steering%20Straight.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/Steering%20Straight.svg.png]]
 
 While the steering has a constant angle, each wheel will follow a course of constant [https://en.wikipedia.org/wiki/Curvature curvature], which can be proven to be a circle. 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Steering%20Right.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/Steering%20Right.svg.png]]
 
 All wheels must have the same center of curvature (center of turning circle) or else some of the wheels will slide. This means that the steering wheels have to be turned at ''different angles''.
 
-[[https://github.com/kwan3217/Yukari4Python/blob/master/wiki_images/Steering%20Right%202.svg.png]]
+[[https://github.com/kwan3217/roboSim/blob/master/wiki_images/Steering%20Right%202.svg.png]]
 
 Now we can do some math. In general, a line hitting the Y axis has the following form:
 
