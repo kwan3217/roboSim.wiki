@@ -19,7 +19,7 @@ Now we can do some math. In general, a line hitting the Y axis has the following
 
  y=mx+b
 
-In this case, we care about the line perpendicular to the front wheel tangent. Since the center of rotation is on the Y axis, ''b'' in this case is the wheelbase, and is positive. If the wheel is turned to the right, the slope of the line ''m'' will be negative, and positive conversely. We can use trigonometry to figure that given the turning angle of the wheel &theta;, the slope is 
+In this case, we care about the line perpendicular to the front wheel tangent. Since the center of rotation is on the Y axis, ''b'' in this case is the wheelbase, and is positive. If the wheel is turned to the right, the slope of the line ''m'' will be negative, and positive conversely. We can use trigonometry to figure that given the turning angle of the wheel &theta; (theta), the slope is 
 
 <code> m=-tan(</code>&theta;<code>)</code>
 
@@ -39,7 +39,7 @@ So we plug in both of these terms, set them equal, and solve for ''x'' and ''y''
  b=tan(theta)x
  x=r=b/tan(theta)
 
-Note that this has a singularity when we are going straight. We can introduce the curvature &kappa; defined as the inverse of the radius of curvature. This will not have a singularity when we are going straight.
+Note that this has a singularity when we are going straight. We can introduce the curvature &kappa; (kappa) defined as the inverse of the radius of curvature. This will not have a singularity when we are going straight.
 
  kappa=tan(theta)/b
 
