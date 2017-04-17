@@ -1,0 +1,6 @@
+We will base our Makefile structure on that of the Loginator. 
+
+* A Libraries folder
+** A System folder within which contains the core of the Makefile, such as rules for making .o, .exe, and .lss
+** A folder for each component of the system. The folder will have the source code, and a Makefile which adds to certain Make variables. Each library Makefile may include Makefiles from libraries on which they depend. A typical component will then have three files, one .h, one .cpp, and one Makefile. A component may have more files if called for.
+* A program folder for each discrete program. This will contain the code for the program, along with a Makefile which includes the Makefiles of the libraries, including the System makefile last.
