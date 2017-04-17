@@ -4,3 +4,16 @@ We will base our Makefile structure on that of the Loginator.
 ** A System folder within which contains the core of the Makefile, such as rules for making .o, .exe, and .lss
 ** A folder for each component of the system. The folder will have the source code, and a Makefile which adds to certain Make variables. Each library Makefile may include Makefiles from libraries on which they depend. A typical component will then have three files, one .h, one .cpp, and one Makefile. A component may have more files if called for.
 * A program folder for each discrete program. This will contain the code for the program, along with a Makefile which includes the Makefiles of the libraries, including the System makefile last.
+
+== System Makefile ==
+The System makefile actually has all the hard work. It is included last, and any of the following Make variables are influential:
+
+* CPPSRC - C++ source files
+* RAGEL  - Ragel FSM source files (OK if empty)
+* ATTACH - other files to be included in attach.tbz
+* LIBMAKE - all of the Makefiles, so each included make file should include itself in this list. The main and system Makefiles are included by the system Makefile, so you don't have to do this in the main Makefile
+* TARGET - base name of program to be made. Will be the basename of the program folder if not otherwise specified, so it is taken care of automatically in most cases
+* EXTRAINCDIRS - extra include folders. The library Makefiles should generally include their folders, so that the main program looks for the correct header files.
+* EXTRAOBJ - extra object files. There must be a rule for making each extra object (for instance to make an object out of a tarball). These objects will be linked into the final .exe and cleaned by clean
+
+== Program Folder ==
